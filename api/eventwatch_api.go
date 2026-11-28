@@ -307,6 +307,39 @@ func (s *EventWatchService) ToggleRule(name string) error {
 	return s.call("eventwatch_bucket_dao", req, nil)
 }
 
+// SetRuleDisabled leaves the named rule in the given state and reports whether
+// it had to change it. The DAO's "toggle" only flips, so the rule is read
+// first and toggled only when its state differs, then read back to confirm.
+// Unlike update and delete, toggle is allowed on a Fluency global rule
+// (id > 0), and gitsync keeps a tenant's disable across later syncs.
+func (s *EventWatchService) SetRuleDisabled(name string, disabled bool) (bool, error) {
+	if name == "" {
+		return false, fmt.Errorf("rule name is required")
+	}
+	cur, err := s.GetRule(name)
+	if err != nil {
+		return false, err
+	}
+	// "get" can answer with no entry, or another rule, for an unknown name.
+	if cur == nil || cur.Name != name {
+		return false, fmt.Errorf("rule %q not found", name)
+	}
+	if cur.Disabled == disabled {
+		return false, nil
+	}
+	if err := s.ToggleRule(name); err != nil {
+		return false, err
+	}
+	after, err := s.GetRule(name)
+	if err != nil {
+		return true, err
+	}
+	if after == nil || after.Disabled != disabled {
+		return true, fmt.Errorf("rule %q did not reach disabled=%v after the toggle", name, disabled)
+	}
+	return true, nil
+}
+
 // DeleteRule removes an eventwatch rule identified by name.
 func (s *EventWatchService) DeleteRule(name string) error {
 	req := &GenericDAORequest[model.EventWatchBucket]{

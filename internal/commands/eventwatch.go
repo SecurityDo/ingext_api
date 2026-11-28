@@ -16,14 +16,15 @@ import (
 )
 
 var (
-	eventwatchQuery   string
-	eventwatchFrom    int64
-	eventwatchTo      int64
-	eventwatchName    string
-	eventwatchGroup   string
-	eventwatchContent string
-	eventwatchRule    string
-	eventwatchEvent   string
+	eventwatchQuery    string
+	eventwatchFrom     int64
+	eventwatchTo       int64
+	eventwatchName     string
+	eventwatchDisabled bool
+	eventwatchGroup    string
+	eventwatchContent  string
+	eventwatchRule     string
+	eventwatchEvent    string
 )
 
 var eventwatchCmd = &cobra.Command{
@@ -242,8 +243,25 @@ configured hits without producing a signal or a behavior event.`,
 
 var eventwatchRuleToggleCmd = &cobra.Command{
 	Use:   "rule_toggle",
-	Short: "Toggle the disabled state of an eventwatch rule",
+	Short: "Toggle the disabled state of an eventwatch rule, or set it with --disabled",
+	// Example usage:
+	// 1. ingext eventwatch rule_toggle --name win_dpapi_domain_masterkey_backup_attempt --disabled=true
+	// 2. ingext eventwatch rule_toggle --name <rule>   (flips whatever the state is)
+	// Prefer --disabled: a bare toggle run twice, or against a rule someone else
+	// already changed, ends in the opposite state.
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if cmd.Flags().Changed("disabled") {
+			changed, err := AppAPI.SetRuleDisabled(eventwatchName, eventwatchDisabled)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				cmd.PrintErrf("Rule '%s' already disabled=%v; nothing changed\n", eventwatchName, eventwatchDisabled)
+				return nil
+			}
+			cmd.PrintErrf("Rule '%s' set to disabled=%v\n", eventwatchName, eventwatchDisabled)
+			return nil
+		}
 		if err := AppAPI.ToggleRule(eventwatchName); err != nil {
 			return err
 		}
@@ -537,6 +555,7 @@ func init() {
 	_ = eventwatchRuleTestCmd.MarkFlagRequired("event")
 
 	eventwatchRuleToggleCmd.Flags().StringVar(&eventwatchName, "name", "", "Rule name")
+	eventwatchRuleToggleCmd.Flags().BoolVar(&eventwatchDisabled, "disabled", false, "State to leave the rule in (true disables, false enables); omit to flip")
 	_ = eventwatchRuleToggleCmd.MarkFlagRequired("name")
 
 	eventwatchRuleDeleteCmd.Flags().StringVar(&eventwatchName, "name", "", "Rule name")

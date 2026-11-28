@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -396,5 +397,80 @@ func TestEventWatchRuleTestResult_DecodeAggregationSignal(t *testing.T) {
 	}
 	if _, err := (&EventWatchRuleTestResult{Signals: []string{`{"valueMap":[1]}`}}).DecodeSignals(); err == nil {
 		t.Error("a valueMap that is not an object must still fail")
+	}
+}
+
+// newStatefulRuleServer is an eventwatch_bucket_dao holding one rule: "get"
+// answers it, "toggle" flips it. actions records every action received.
+func newStatefulRuleServer(t *testing.T, name string, disabled *bool, actions *[]string) *EventWatchService {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/ds/eventwatch_bucket_dao" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+		var req fsb.CallRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("failed to decode request: %v", err)
+		}
+		var k struct {
+			Action string `json:"action"`
+			Args   struct {
+				Id string `json:"id"`
+			} `json:"args"`
+		}
+		if err := json.Unmarshal(req.Kargs.GetBytes(), &k); err != nil {
+			t.Fatalf("failed to decode kargs: %v", err)
+		}
+		*actions = append(*actions, k.Action)
+		var resp interface{} = map[string]interface{}{}
+		switch k.Action {
+		case "get":
+			if k.Args.Id == name {
+				resp = map[string]interface{}{"entry": map[string]interface{}{"id": 101099, "name": name, "disabled": *disabled}}
+			} else {
+				resp = map[string]interface{}{"entry": nil}
+			}
+		case "toggle":
+			*disabled = !*disabled
+		default:
+			t.Errorf("unexpected action %q", k.Action)
+		}
+		body, _ := json.Marshal(resp)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(fsb.CallResponse{Verdict: "OK", Response: fsb.NewJNodeByte(body)})
+	}))
+	t.Cleanup(ts.Close)
+	return NewEventWatchService(client.NewIngextClient(ts.URL, "", false, nil))
+}
+
+func TestEventWatchService_SetRuleDisabled(t *testing.T) {
+	const rule = "win_dpapi_domain_masterkey_backup_attempt"
+	disabled := false
+	var actions []string
+	svc := newStatefulRuleServer(t, rule, &disabled, &actions)
+
+	changed, err := svc.SetRuleDisabled(rule, true)
+	if err != nil || !changed || !disabled {
+		t.Fatalf("disable: changed=%v err=%v disabled=%v", changed, err, disabled)
+	}
+	if got := fmt.Sprint(actions); got != "[get toggle get]" {
+		t.Errorf("actions = %s", got)
+	}
+
+	// Asking again for the state it is in must not flip it back.
+	actions = nil
+	changed, err = svc.SetRuleDisabled(rule, true)
+	if err != nil || changed || !disabled {
+		t.Fatalf("repeat: changed=%v err=%v disabled=%v", changed, err, disabled)
+	}
+	if got := fmt.Sprint(actions); got != "[get]" {
+		t.Errorf("repeat actions = %s, want [get]", got)
+	}
+
+	if _, err := svc.SetRuleDisabled("no_such_rule", true); err == nil {
+		t.Error("expected an error for an unknown rule")
+	}
+	if _, err := svc.SetRuleDisabled("", true); err == nil {
+		t.Error("expected an error for an empty name")
 	}
 }

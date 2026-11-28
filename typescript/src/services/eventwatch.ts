@@ -290,6 +290,31 @@ export class EventWatchService {
     await this.client.call(DS, RULE_DAO, req);
   }
 
+  /**
+   * Leave a rule enabled or disabled and report whether it had to change. The
+   * DAO's toggle only flips, so the rule is read first and toggled only when its
+   * state differs, then read back to confirm. Unlike update and delete, toggle
+   * is allowed on a Fluency global rule (id > 0).
+   */
+  async setRuleDisabled(name: string, disabled: boolean): Promise<boolean> {
+    if (!name.trim()) {
+      throw new Error("rule name is required");
+    }
+    const cur = await this.getRule(name);
+    if (!cur || cur.name !== name) {
+      throw new Error(`rule ${name} not found`);
+    }
+    if (cur.disabled === disabled) {
+      return false;
+    }
+    await this.toggleRule(name);
+    const after = await this.getRule(name);
+    if (!after || after.disabled !== disabled) {
+      throw new Error(`rule ${name} did not reach disabled=${disabled} after the toggle`);
+    }
+    return true;
+  }
+
   /** Remove an eventwatch rule identified by name. */
   async deleteRule(name: string): Promise<void> {
     const req: GenericDAORequest<EventWatchBucket> = {

@@ -117,6 +117,18 @@ func (c *Client) ToggleRule(name string) error {
 	return nil
 }
 
+// SetRuleDisabled leaves an eventwatch rule enabled or disabled, toggling it
+// only when its current state differs. It reports whether the rule changed.
+func (c *Client) SetRuleDisabled(name string, disabled bool) (bool, error) {
+	svc := fluencyAPI.NewEventWatchService(c.ingextClient)
+	changed, err := svc.SetRuleDisabled(name, disabled)
+	if err != nil {
+		c.Logger.Error("failed to set eventwatch rule state", "name", name, "disabled", disabled, "error", err)
+		return changed, fmt.Errorf("failed to set eventwatch rule %q disabled=%v: %w", name, disabled, err)
+	}
+	return changed, nil
+}
+
 // DeleteRule removes an eventwatch rule via the eventwatch_bucket_dao API.
 func (c *Client) DeleteRule(name string) error {
 	svc := fluencyAPI.NewEventWatchService(c.ingextClient)

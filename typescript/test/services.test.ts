@@ -615,6 +615,23 @@ describe("EventWatchService", () => {
     expect(cap.body).toMatchObject({ kargs: { action: "toggle", args: { id: "rule-a" } } });
   });
 
+  it("setRuleDisabled toggles only when the state differs", async () => {
+    let disabled = false;
+    const actions: string[] = [];
+    const { ingext } = makeIngext((cap) => {
+      const k = (cap.body as { kargs: { action: string } }).kargs;
+      actions.push(k.action);
+      if (k.action === "toggle") disabled = !disabled;
+      return k.action === "get" ? { entry: { id: 101099, name: "rule-a", disabled } } : {};
+    });
+    expect(await ingext.eventwatch.setRuleDisabled("rule-a", true)).toBe(true);
+    expect(actions).toEqual(["get", "toggle", "get"]);
+    actions.length = 0;
+    expect(await ingext.eventwatch.setRuleDisabled("rule-a", true)).toBe(false);
+    expect(actions).toEqual(["get"]);
+    await expect(ingext.eventwatch.setRuleDisabled("other", true)).rejects.toThrow("not found");
+  });
+
   it("deleteRule calls action=delete with the id", async () => {
     const { ingext, cap } = makeIngext(() => ({}));
     await ingext.eventwatch.deleteRule("rule-a");
