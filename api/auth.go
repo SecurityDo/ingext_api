@@ -289,6 +289,36 @@ func (s *AuthService) DeleteApiPolicy(name string) error {
 	return nil
 }
 
+// UpdateRole replaces an existing role (matched by name) with entry. The
+// server stores entry as given and checks that every policy it names exists,
+// so pass the full role, not just the change.
+func (s *AuthService) UpdateRole(entry *model.Role) error {
+	req := &GenericDAORequest[model.Role]{
+		Action: "update",
+		Args:   &GenericDAORequestArgs[model.Role]{Entry: entry},
+	}
+	_, err := s.client.GenericCall("api/auth", "roleDao", req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error updating role %s: %v\n", entry.Name, err.Error())
+		return err
+	}
+	return nil
+}
+
+// UpdateApiPolicy replaces an existing API policy (matched by name) with entry.
+func (s *AuthService) UpdateApiPolicy(entry *model.ApiPolicy) error {
+	req := &GenericDAORequest[model.ApiPolicy]{
+		Action: "update",
+		Args:   &GenericDAORequestArgs[model.ApiPolicy]{Entry: entry},
+	}
+	_, err := s.client.GenericCall("api/auth", "apiPolicyDao", req)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error updating api policy %s: %v\n", entry.Name, err.Error())
+		return err
+	}
+	return nil
+}
+
 // --- Site policy DAO (backed by the sitePolicyDao endpoint under api/auth) ---
 
 // AddSitePolicy creates a new site policy. A policy must reference at least one

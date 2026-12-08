@@ -166,3 +166,49 @@ func (c *Client) ListToken() (tokens []*model.ApiTokenEntry, err error) {
 	}
 	return tokens, nil
 }
+
+// RBAC roles and API policies (ingext auth upgrade-rbac).
+
+func (c *Client) ListRole() ([]*model.Role, error) {
+	roles, err := ingextAPI.NewAuthService(c.ingextClient).ListRole()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list roles: %w", err)
+	}
+	return roles, nil
+}
+
+func (c *Client) AddRole(entry *model.Role) error {
+	if err := ingextAPI.NewAuthService(c.ingextClient).AddRole(entry); err != nil {
+		return fmt.Errorf("failed to add role %s: %w", entry.Name, err)
+	}
+	return nil
+}
+
+func (c *Client) UpdateRole(entry *model.Role) error {
+	if err := ingextAPI.NewAuthService(c.ingextClient).UpdateRole(entry); err != nil {
+		return fmt.Errorf("failed to update role %s: %w", entry.Name, err)
+	}
+	return nil
+}
+
+func (c *Client) ListApiPolicy() ([]*model.ApiPolicy, error) {
+	policies, err := ingextAPI.NewAuthService(c.ingextClient).ListApiPolicy()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list api policies: %w", err)
+	}
+	return policies, nil
+}
+
+func (c *Client) AddApiPolicy(entry *model.ApiPolicy) error {
+	if err := ingextAPI.NewAuthService(c.ingextClient).AddApiPolicy(entry); err != nil {
+		return fmt.Errorf("failed to add api policy %s: %w", entry.Name, err)
+	}
+	return nil
+}
+
+func (c *Client) UpdateApiPolicy(entry *model.ApiPolicy) error {
+	if err := ingextAPI.NewAuthService(c.ingextClient).UpdateApiPolicy(entry); err != nil {
+		return fmt.Errorf("failed to update api policy %s: %w", entry.Name, err)
+	}
+	return nil
+}
